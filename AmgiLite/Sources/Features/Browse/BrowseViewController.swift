@@ -50,6 +50,7 @@ final class BrowseViewController: UIViewController {
         setUpSearchController()
         setUpCollectionView()
         setUpStateViews()
+        setUpNavigationItems()
 
         viewModel.onStateChange = { [weak self] state in
             self?.apply(state)
@@ -69,6 +70,16 @@ final class BrowseViewController: UIViewController {
     }
 
     // MARK: Setup
+
+    private func setUpNavigationItems() {
+        let add = UIBarButtonItem(
+            barButtonSystemItem: .add,
+            target: self,
+            action: #selector(addNoteTapped)
+        )
+        add.accessibilityLabel = "Add note"
+        navigationItem.rightBarButtonItem = add
+    }
 
     private func setUpSearchController() {
         let searchController = UISearchController(searchResultsController: nil)
@@ -225,6 +236,17 @@ final class BrowseViewController: UIViewController {
 
     @objc private func refreshPulled() {
         viewModel.search(query: viewModel.query, showLoadingOverlay: false)
+    }
+
+    @objc private func addNoteTapped() {
+        let addNote = AddNoteViewController(services: services, session: session)
+        // The engine throws away the new note's id (E17), so re-run the current
+        // search instead of trying to reveal the new row.
+        addNote.onAdded = { [weak self] in
+            guard let self else { return }
+            self.viewModel.search(query: self.viewModel.query, showLoadingOverlay: false)
+        }
+        present(UINavigationController(rootViewController: addNote), animated: true)
     }
 }
 

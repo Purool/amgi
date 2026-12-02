@@ -1,8 +1,9 @@
 # Amgi Lite Phase 4 —— 卡片模板编辑、卡片文字编辑、牌组选项、FSRS 参数优化
 
-> 状态：**P0 已落地（2026-11）**。基线：Phase 0–3 已落地，
+> 状态：**P0 + P1 已落地（2026-12）**。基线：Phase 0–3 已落地，
 > `cd AmgiLite && ./scripts/verify.sh --test` 是唯一验收命令；本轮在 iPhone 17
-> 模拟器上 56/56 通过，部署目标仍是 14.0。P1 项见 §10。
+> 模拟器上 71/71 通过，部署目标仍是 14.0。P1（笔记类型 CRUD、字段管理、新建笔记）
+> 已并入，见 §10。
 >
 > 本文件在 `AmgiLite/` 内，属于自包含目录的一部分。**上层目录只读**：
 > `../Sources`、`../anki-bridge-rs`、`../anki-upstream` 只作为输入，不要修改，
@@ -13,10 +14,10 @@
 
 ## 0. 结论先行
 
-1. **引擎零改动。** 本轮需要的 13 个 RPC（外加只有 P1 才用的 `removeNotetype`），
-   在 `Engine/AnkiProtoBridge` 里都已有 `public` 工厂（`AnkiKit` / `AnkiProtoBridge`
-   与主仓逐字节一致）。不需要重编 `Frameworks/AnkiRustLib.xcframework`，不需要动
-   `Engine/`，也不需要改上层目录。
+1. **引擎/Rust 零改动。** P0 需要的 13 个 RPC 都有 `public` 工厂；P1 另外需要的
+   `addNotetype` / `notetypeNamesAndCounts`（Rust 侧早已实现）原先没有 Swift 工厂，
+   已在 `Engine/AnkiProtoBridge` 里按 append-only 方式补上（唯一一处引擎副本补丁，
+   见 §2.3）。`Frameworks/AnkiRustLib.xcframework` 未重编，上层目录未改动。
 2. 工作量集中在 **UIKit 表单基础设施**（iOS 14 没有 `Form`、`UIButton.Configuration`、
    `UIContentUnavailableConfiguration`）和 **三个新屏幕**：牌组选项、模板编辑器、笔记编辑器。
    服务实现是薄封装，约 370 行。
@@ -44,18 +45,24 @@
 
 - 笔记类型列表：`getNotetypeNames`；点进去是模板编辑器。
 - 模板编辑：多模板切换、模板重命名、正面 / 背面 / 样式（CSS）三段源码编辑。
-- 字段：编辑器里可插入 `{{Field}}`、`{{FrontSide}}`；字段列表只读展示（P1 增删改排序）。
+- 字段：编辑器里可插入 `{{Field}}`、`{{FrontSide}}`；「Fields」入口进字段管理
+  （增删改排序 + 字体/字号/sticky/RTL 选项），重命名/删除会同步改写模板引用。
 - 预览：正面/背面；优先用「进入时的当前笔记」，否则 `mid:<id>` 搜索第一条，否则空字段。
 - 校验：正面必须引用至少一个字段；引用的字段必须存在；cloze 类型必须含 `{{cloze:…}}`。
   客户端预检 + 引擎 `check_templates` 错误兜底（两边都要，文案不同）。
 - 保存：`updateNotetype`；保存成功后**重新拉取**再重置 baseline（引擎不回填 ord）。
 - 未保存更改拦截；字段/模板结构变化时的 full-sync 提示条。
 
+- 笔记类型列表的「+」：新建 Basic/Cloze 笔记类型（复制 stock 模板）；行上下文菜单
+  提供 Duplicate / Delete（删除前列出受影响笔记数并说明 full sync）。
+- 字段管理：`NotetypeFieldsViewController`（新增/重命名/删除/拖动排序）+
+  `NotetypeFieldOptionsViewController`（字体、字号、sticky、RTL）。
+
 **不做（本轮）**
 
-- 新建 / 复制 / 删除笔记类型 —— 缺 `AddNotetype` 工厂，见 §2.3。
 - 图像遮挡编辑器、`ChangeNotetype`、恢复原生模板（`RestoreNotetypeToStock`）。
 - 模板渲染引擎覆盖（主仓的 R2 特性）。
+- 笔记类型重命名 / 排序（引擎支持，但本轮入口只做新建/复制/删除）。
 
 ### 1.2 卡片文字（笔记编辑器）
 
@@ -66,7 +73,9 @@
 - 预览：用**未保存的字段值**渲染首张模板的正面/背面（`renderUncommittedCard` 接受字段数组）。
 - 删除笔记：`removeNote`，确认框里带上「会删掉 N 张卡片」（`cardIDsOfNote` 取数量）。
 - 未保存更改拦截；错误 alert 用 `ErrorMessages`。
-- 新建笔记（**P1**，2 天）：选 notetype、选 deck、填字段与标签，`newNote` + `addNote`。
+- 新建笔记：`AddNoteViewController`（Browse 导航栏「+」，模态）；选 notetype / deck、
+  填字段与标签，`newNote` + `addNote`；首字段为空时 Add 置灰（E15）。
+  成功后只刷新浏览列表，不承诺定位到新笔记（E17）。
 
 **字段编辑的形态（技术选型）**
 
@@ -124,9 +133,9 @@
 
 | 候选 | 现状 | 成本 | 结论 |
 |---|---|---|---|
-| 新建/复制笔记类型 | 缺 `AddNotetype` 工厂 | 0.5 天 + 引擎同步 | 另起（见 §2.3） |
-| 新建笔记 | 工厂齐（`newNote` + `addNote`） | 2 天 | 本轮的 P1，建议排进来 |
-| 字段管理（增删改排序） | 工厂齐（`updateNotetype` 带字段数组） | 2 天 | 本轮的 P1 |
+| 新建/复制/删除笔记类型 | 缺 `AddNotetype` 工厂（Rust 已有 RPC） | 0.5 天 + 桥接补丁 | **已落地**（§2.3） |
+| 新建笔记 | 工厂齐（`newNote` + `addNote`） | 2 天 | **已落地** |
+| 字段管理（增删改排序） | 工厂齐（`updateNotetype` 带字段数组） | 2 天 | **已落地** |
 | FSRS 模拟器 / 最优保留率 | 工厂齐 | 1 周 | 另起 |
 | 笔记媒体插入 | 缺 `storeMediaFile` 桥接 | 3 天 + 引擎改动 | 另起 |
 
@@ -137,6 +146,8 @@
 | 用途 | `Request` 工厂 | 位置（`Engine/AnkiProtoBridge/`） |
 |---|---|---|
 | 笔记类型列表 | `.notetypeNames` | `Requests/NotetypeRequests.swift` |
+| 笔记类型列表 + 笔记数 | `.notetypeNamesAndCounts`（P1 新增工厂） | 同上 |
+| 新建笔记类型（P1） | `.addNotetype(_:)`（P1 新增工厂） | 同上 |
 | 读笔记类型 | `.notetype(for:)` | 同上 |
 | 存笔记类型 | `.updateNotetype(_:)` | 同上 |
 | 删笔记类型（P1） | `.removeNotetype(id:)` | 同上 |
@@ -182,19 +193,27 @@ done
 | E16 | 桥接没有 `storeMediaFile` | `Requests/MediaRequests.swift` 只有 check/trash 系列 | 本轮不做媒体插入，编辑区不提供图片/录音按钮 |
 | E17 | `addNote` 桥接丢弃新笔记 id（响应解成 `Void`） | `Requests/NotesRequests.swift` `addNote` | 新建后回列表刷新，不承诺「跳到新卡片」 |
 | E18 | 标签由引擎 canonify；空标签安全 | `../anki-upstream/rslib/src/notes/mod.rs:483`（`canonify_note_tags`） | 客户端只需 trim + 去空项，不必模拟引擎的排序/大小写规则 |
+| E19 | 笔记类型重名时引擎**自动加 `+`**，不报错 | `../anki-upstream/rslib/src/notetype/mod.rs:721`（`ensure_notetype_name_unique`） | 客户端先做 `Name`/`Name 2` 去重，避免出现用户看不懂的 `Basic+` |
 
-### 2.3 如果要把「新建/复制笔记类型」也做了（P1）
+### 2.3 「新建/复制笔记类型」的桥接补丁（已落地）
 
-需要 `AddNotetype`（当前只有 get/update/remove/names），这一步**要改上层目录**，
-不在本目录的自包含范围内：
+P1 需要 `AddNotetype`，`../Sources/AnkiProtoBridge` 里没有这个工厂。原计划要改上层
+目录再 rsync 回来；实际按「`AmgiLite/` 自包含优先」处理，改动落在副本里，**上层
+目录一行未动**：
 
-1. `../Sources/AnkiProtoBridge/ServiceCatalog.swift`：`NotetypesMethod.addNotetype = 0`。
-2. `../Sources/AnkiProtoBridge/Requests/NotetypeRequests.swift`：
-   `Request<NotetypeID>.addNotetype(_ notetype: Notetype)`，解码 `OpChangesWithId`。
-3. 按 `Engine/AGENTS.md` 的 rsync 流程同步 `Engine/AnkiProtoBridge/`，重打两处移植补丁，
-   跑 `./scripts/verify.sh --test`。
+1. `Engine/AnkiProtoBridge/ServiceCatalog.swift`：`NotetypesMethod` 追加
+   `addNotetype = 0`、`getNotetypeNamesAndCounts = 9`（与 proto 方法序一致）。
+2. `Engine/AnkiProtoBridge/Requests/NotetypeRequests.swift`：追加
+   `Request<NotetypeID>.addNotetype(_:)`（解码 `OpChangesWithId`）与
+   `Request<[NotetypeUseCount]>.notetypeNamesAndCounts`，以及
+   `public struct NotetypeUseCount`。
+3. Rust 侧 `anki-notetypes` 服务早已包含这两个方法，`backend.run_service_method`
+   按 proto 方法序分发，所以**不需要重编 xcframework**；`verify.sh` 的引擎级用例
+   （§6.2）已经真跑过 `addNotetype`/`removeNotetype`。
 
-这是**唯一**需要返回上层才能做的改动。做之前先确认：自包含优先，还是功能优先。
+代价：这是 `Engine/` 副本的第 5 处差异（append-only）。`Engine/AGENTS.md` 与
+`Engine/README.md` 已把它列进差异清单；将来 rsync 上游时若主仓仍没有这两个工厂，
+需要重新打补丁（与 `NSLock` / `path` 两处补丁同等对待）。
 
 ### 2.4 开工前 30 分钟 spike（先花小钱排除大风险）
 
@@ -507,14 +526,16 @@ NotetypeDraft.swift                 模板/字段草稿 + structural change 判�
 TemplateValidation.swift            客户端校验（纯逻辑）
 TemplateSourceEditor.swift          UITextView 包装（mono / 关智能标点 / 字段插入栏）
 TemplatePreviewViewController.swift 预览（CardWebView + 正/背切换）
-NotetypeFieldsViewController.swift  P1：字段增删改排序
+NotetypeFieldsViewController.swift  字段增删改排序（模态，Done 时把 draft 交回编辑器）
+NotetypeFieldOptionsViewController.swift 字段显示选项（字体/字号/sticky/RTL）
+NotetypeCatalog.swift              纯逻辑：复制 notetype、唯一命名、字段名校验、模板引用改写
 ```
 
 编辑器结构：
 
 | 区域 | 内容 |
 |---|---|
-| 导航栏 | 左：Cancel（dirty 时确认丢弃）；右：Save（校验通过才可用）；P1：Fields |
+| 导航栏 | 左：Cancel（dirty 时确认丢弃）；右：Save（校验通过才可用）+ Fields |
 | 模板选择 | 模板数 ≤ 4 用 `UISegmentedControl`，> 4 用 `UIMenu`；当前模板名可改 |
 | 面板切换 | 正面 / 背面 / 样式（CSS）三段 |
 | 编辑区 | `UITextView`，`AmgiTypography.mono`，`autocorrectionType = .no`、`autocapitalizationType = .none`、`smartQuotesType = .no`、`smartDashesType = .no`（HTML 里引号被替换是真事故） |
@@ -543,9 +564,13 @@ dirty / 保存：
 - 保存成功 → 重新 `notetype(id:)` → 重置 baseline 与编辑区（E3）。
 - 引擎 `check_templates` 的错误也要弹（客户端规则是子集，引擎才是权威）。
 
-P1 字段管理（`NotetypeFieldsViewController`）：列表 + `reorderingHandlers`（iOS 14 diffable 支持）
-+ 新增（`ord: nil` 追加）/重命名（保留 ord）/删除（确认丢数据）；字段选项（字体、字号、
-sticky、RTL）放二级屏。删除字段前必须提示：该字段在所有笔记里的内容会被丢弃，且触发 full sync。
+字段管理（`NotetypeFieldsViewController`）：列表 + diffable `reorderingHandlers`
+（iOS 14 支持；`didReorder` 用 final snapshot 的顺序重排字段）+ 新增（`ord: nil`
+追加，tab 末尾）/重命名（保留 ord）/删除（确认丢数据）；字段选项（字体、字号、
+sticky、RTL）放二级屏。字段管理在 draft 副本上进，Done 才交回模板编辑器；重命名
+与删除会立刻改写模板里的 `{{Field}}` / `{{#Field}}…{{/Field}}` / `{{cloze:Field}}`
+引用（引擎保存时也会做，客户端先做是为了让校验与预览保持诚实）。删除字段前提示
+该字段在所有笔记里的内容会被丢弃，且触发 full sync；只剩一个字段时不允许删除。
 
 ### 4.4 笔记编辑器（`Sources/Features/NoteEditor/`）
 
@@ -557,7 +582,8 @@ NoteEditorViewModel.swift        @MainActor 状态机
 NoteDraft.swift                  纯模型 + 校验（§3.3）
 NoteFieldView.swift              单个字段块（field name + 自动增高 UITextView）
 NotePreviewViewController.swift  预览（CardWebView + CardPageBuilder，正/背切换）
-AddNoteViewController.swift      P1：notetype / deck 选择 + 空笔记
+AddNoteViewController.swift      新建笔记：notetype / deck 选择 + 空笔记 + 标签
+AddNoteViewModel.swift           新建笔记的状态机（模板装载、首字段校验、addNote）
 ```
 
 交互（编辑已有笔记）：
@@ -604,7 +630,7 @@ enum Route: Equatable {
 | Deck Options | `DecksViewController` 的 `collectionView(_:contextMenuConfigurationForItemAt:point:)`（iOS 13 ✓；iOS 16 起的批量版不可用，编译会有 deprecation 警告，仓库没开 warnings-as-errors，可接受）；`row.isFiltered` 为 true 时不给这一项 | P0 |
 | Note Types | `SettingsViewController` 的 Collection 段新增一行 → `notetypeList` | P0 |
 | Edit Note | `NoteDetailViewController` 导航栏「Edit」；Browse 行的上下文菜单「Edit」 | P0 |
-| Add Note | `BrowseViewController` 导航栏「+」 | P1 |
+| Add Note | `BrowseViewController` 导航栏「+」→ 模态 `AddNoteViewController` | P0（已落地） |
 | 复习屏菜单 | `ReviewViewController` 右栏加「…」`UIMenu`：Deck Options / Edit This Card's Template | P1 |
 
 复习屏定位 notetype（不需要新引擎接口）：`QueuedReviewCard.card` 有 `nid` + `ord`，
@@ -626,6 +652,7 @@ initialTemplate: Int(ord), previewNoteID: nid)`。
 | **M4.3** `note-editor` | 笔记编辑器（字段/标签/删除/预览） | `Sources/Features/NoteEditor/**`、`Tests/.../NoteDraftTests.swift` | M4.0a/b | 构建 + 单测 + 截图 | 3.5（+2 若做 P1 新建笔记） |
 | **M4.4** `integration` | 路由 + Composition + Decks 上下文菜单 + Settings 行 + Browse 入口 | `Sources/App/Router.swift`、`Sources/App/Composition.swift`、`Sources/Features/Decks/DecksViewController.swift`、`Sources/Features/Settings/{SettingsViewController,SettingsViewModel}.swift`、`Sources/Features/Browse/{BrowseViewController,NoteDetailViewController}.swift`、`Sources/Features/Review/ReviewViewController.swift`（P1） | M4.1–M4.3 | P0 入口可达 + `verify.sh` | 2.5 |
 | **M4.5** `polish` | 错误文案、动态字体/深色/VoiceOver 回归、真机跑一遍、文档 | 全仓小改 + 本目录 `*.md` | M4.4 | 手动清单（§6.3） | 4 |
+| **M4.6** `p1` | 笔记类型新建/复制/删除 + 字段管理（含字段选项）+ 新建笔记 | `Sources/Features/Templates/**`、`Sources/Features/NoteEditor/**`、`Sources/Features/Browse/BrowseViewController.swift`、`Sources/Services/{Contracts,LiveNotetypeService}.swift`、桥接补丁、单测 | M4.4 | `verify.sh --test` + 模拟器走查 | 3 |
 
 墙钟：
 
@@ -663,6 +690,11 @@ shard 约束（写进 prompt，与现有约定一致）：
 | `NoteDraft` 字段对齐 | 字段数少于 notetype → 补 `""`；多于 → 截断；`apply()` 不碰 `sfld` / `csum` |
 | `NoteDraft.validate()` | 首字段全空 → 拒绝（E15）；字段数不匹配但已补齐 → 通过 |
 | 标签规整 | 多个空格 / 首尾空格 / 重复标签 → 规整成引擎可接受的形式 |
+| `NotetypeCatalog.copy` | id 归零、ord/stock 标记/字段与模板 id 清空，内容保留 |
+| `uniqueName` | 重名追加 ` 2`/` 3`、大小写不敏感、空名回退 "Note Type" |
+| 字段名校验 | 空名/重名拒绝；改名时可忽略自身旧名；`:` `{}` `"` 与行首 `#/^` 按引擎规则清理 |
+| 模板引用改写 | 改名同时改 `{{F}}`/`{{#F}}`/`{{/F}}`/`{{cloze:F}}`/`{{text:F}}`；删除字段连条件段一起删，空了就补 fallback |
+| `NotetypeDraft` 字段操作 | 改名 dirty 但非 structural；删除/排序 structural；删除后草稿仍能通过客户端模板校验 |
 
 ### 6.2 引擎级服务测试（复用 `LiteServicesTests` 的 `Workspace` 模式）
 
@@ -681,6 +713,9 @@ shard 约束（写进 prompt，与现有约定一致）：
 | `testAddAndEditNoteRoundTrip` | `newNoteTemplate` + 首字段 → `addNote` → 搜索到 → 改字段 → `save` → 重取，`flds` 一致 |
 | `testNoteWithFewerFieldsThrows` | 故意少传一个字段 → `save` 抛错（E13 的引擎侧证据） |
 | `testDeleteNoteRemovesCards` | `cardIDs(of:)` 非空 → `delete` → 搜索为空、卡片也没了（E17 的删除路径） |
+| `testAddNotetypeAppendsAndReturnsNewId` | `addNotetype` 返回新 id、重取字段/模板与源一致、ord 按数组归位、usage 计数 0 |
+| `testDuplicateNotetypeNameIsAutoRenamedByEngine` | 重名 add → 名字变成 `Basic+`（E19；证明客户端必须自己先 uniquify） |
+| `testRemoveNotetypeDeletesItsNotes` | usage 计数 1 → `removeNotetype` → usage 无此项、搜索为空 |
 
 > `verify.sh --test` 跑在最新模拟器上，部署目标仍是 14.0；引擎测试不需要真机。
 
@@ -762,6 +797,7 @@ shard 约束（写进 prompt，与现有约定一致）：
 | M4.2 | `Features/Templates/`：`TemplateValidation`、`NotetypeDraft`、`NotetypeListViewController`、`TemplateEditorViewModel`、`TemplateSourceEditor`、`TemplateEditorViewController`；预览屏抽到 `Support/CardPreviewViewController` 供模板/笔记共用 |
 | M4.3 | `Features/NoteEditor/`：`NoteDraft`、`NoteEditorViewModel`、`NoteFieldView`、`NoteEditorViewController`（字段/标签、删除确认带卡片数、未保存预览、`isModalInPresentation` 拦截下滑丢改动） |
 | M4.4 | `Router` 三个新 route、`Composition` 接线、Decks 长按「Deck Options」（filtered 不给）、Settings「Note Types」、NoteDetail「Edit」、Browse 上下文菜单「Edit Note」。复习屏菜单仍是 P1 |
+| M4.6 | 笔记类型 CRUD：列表带笔记数、`+` 新建 Basic/Cloze、上下文菜单 Duplicate/Delete（删除说明笔记数 + full sync、只剩一个类型时禁止）；字段管理：增删改排序 + 字段选项，改名/删除同步改写模板引用；新建笔记：Browse「+」→ 选 notetype/deck、字段/标签、首字段校验。桥接补丁：`addNotetype` / `notetypeNamesAndCounts` |
 
 ### 10.1 与计划不同的地方
 
@@ -770,16 +806,19 @@ shard 约束（写进 prompt，与现有约定一致）：
 | M4.0b 调试画廊 | 未做 | 用户要求「编译过 + iPhone 17 模拟器验证」；表单件已在三个真实屏幕里跑过 |
 | 表单行用 `accessories = [.customView]` | stepper/text/menu 改成 `contentView` 内的横向栈 | iOS 14 的 custom accessory 在窄屏上会超出 cell 右边界（stepper 的 `+` 点不到、菜单标题被截断），复测后改成内容区布局 |
 | 模板/笔记预览两个屏 | 共用 `CardPreviewViewController` | 除标题和提示文案外完全一致，避免两份 WebView 生命周期代码 |
-| P1：字段管理、新建笔记、新建/复制笔记类型、复习屏菜单 | 未做 | 与总计划的「默认不进本轮」一致；引擎能力已由 §6.2 测试覆盖，下一轮只加 UI |
+| 复习屏菜单（Deck Options / Edit Template） | 未做 | 用户本轮要求的三项是笔记类型 CRUD、字段管理、新建笔记；复习屏菜单仍留在下一轮 |
+| P1 的 `AddNotetype` 按 §2.3 要改上层目录 | 改为 `Engine/AnkiProtoBridge` append-only 补丁 | 保持 `AmgiLite/` 自包含；Rust RPC 已存在，无需重编 xcframework |
 | 真机回归（§6.3） | 未做 | 本轮验收按用户指定改用 iPhone 17 模拟器；iOS 14 运行时仍需 iPhone 6s/7 |
 
 ### 10.2 验证
 
 ```bash
 cd AmgiLite
-./scripts/verify.sh --test   # build（14.0）+ 56 tests，iPhone 17
+./scripts/verify.sh --test   # build（14.0）+ 71 tests，iPhone 17
 ```
 
-模拟器手工走查：Decks 长按 → Deck Options（改 New cards/day → Save → 重进确认）；
-Settings → Note Types → Basic（Front/Back/Styles、Preview）；Browse → 笔记详情 → Edit
-（字段 HTML、标签、Preview、未保存 Discard 拦截）。P1 没有入口，因此没有对应走查项。
+模拟器手工走查（P0 + P1）：Decks 长按 → Deck Options（改 New cards/day → Save → 重进
+确认）；Settings → Note Types → Basic（Front/Back/Styles、Preview、Fields 增删改排序、
+新建/复制/删除笔记类型）；Browse → 笔记详情 → Edit（字段 HTML、标签、Preview、未保存
+Discard 拦截）；Browse 导航栏「+」→ 新建笔记（选 notetype/deck、首字段校验、添加后
+列表刷新）。

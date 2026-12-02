@@ -22,7 +22,7 @@ docs to `../Documentation`.
 | 1 | services, design system, card web view, shell | done |
 | 2 | Decks / Review / Browse | done |
 | 3 | Onboarding / Settings (AnkiWeb, sync, `.apkg` import) | done |
-| 4 | **card templates, card text, deck options, FSRS optimization** | **P0 done** (P1 field/new-note extras deferred) |
+| 4 | **card templates, card text, deck options, FSRS optimization, note-type/field management, adding notes** | **done (P0 + P1)** |
 | 5 | test hardening, device regression, AppIcon, TestFlight | not started |
 
 Available today: deck tree with new/learning/due badges, review with Q/A toggle,
@@ -30,24 +30,29 @@ four ratings, undo and a finished state, browse with search and a note detail
 with a modal editor, first-launch onboarding (create / import / sign in),
 AnkiWeb sign-in and sync with media progress and the full-sync conflict prompt,
 `.apkg` import, deck options (presets, limits, ordering, burying, advanced
-multipliers, FSRS), note-type templates with front/back/CSS editing and card
-preview, and a settings/about screen. 56 unit tests run against the real engine
-and cover the Phase 4 RPCs end to end.
+multipliers, FSRS), note-type management with front/back/CSS editing, card
+preview, field management and card addition, and a settings/about screen.
+71 unit tests run against the real engine and cover the Phase 4 RPCs end to end.
 
-## Phase 4 (P0 landed)
+## Phase 4 (landed)
 
 - **Card templates** — note type list, per-template front/back/styling source
-  editing, field insertion, preview with draft CSS, validation, save. Field
-  management is a P1 item.
+  editing, field insertion, preview with draft CSS, validation, save.
+- **Note types** — create from a stock Basic/Cloze copy, duplicate, delete with
+  the affected note count called out; the last remaining type can't be deleted.
+- **Fields** — add, rename, delete and drag-reorder fields, per-field font/size/
+  sticky/RTL options; renames and deletions rewrite template references.
 - **Card text** — edit a note's fields and tags, delete a note, preview unsaved
-  edits. Adding new notes is a P1 item.
+  edits.
+- **Add note** — pick a note type and deck, fill fields and tags; the first field
+  is required so the note always generates a card.
 - **Deck options** — preset switch/create/rename/delete, daily limits, new-card
   and lapse steps, burying, ordering, advanced multipliers.
 - **FSRS** — enable FSRS, desired/historical retention, weight editing,
   "optimize weights" for one preset or all presets, health check.
 
-Still deferred (P1): field management, adding notes, creating/copying note
-types, the review-screen menu, and the debug form gallery.
+Still deferred: the review-screen "…" menu (deck options / edit this card's
+template) and the debug form gallery.
 
 Out of scope: statistics, EPUB/dictionary, widgets/watch/shortcuts, iPad,
 image occlusion, `ChangeNotetype`, FSRS simulator, media insertion in note
@@ -135,7 +140,10 @@ iOS 15+ or pointless for a deck/review/edit app:
 `Engine/` holds copies of `Sources/AnkiKit`, `AnkiProto`, `AnkiBackend`,
 `AnkiProtoBridge`, `AnkiSync` and `AmgiCardWeb`. Four edits make them iOS 14-safe
 (`Mutex` → `NSLock` in `AnkiBackend`, `AnkiBackendDependency.swift` removed,
-`NativeCardContent.swift` removed, `path(percentEncoded:)` → `path`).
+`NativeCardContent.swift` removed, `path(percentEncoded:)` → `path`), plus one
+additive bridge patch: the `addNotetype` / `notetypeNamesAndCounts` factories the
+main app never needed. The Rust binary already serves both RPCs, so no
+xcframework rebuild is involved.
 `Engine/AGENTS.md` and `Engine/README.md` list them and how to re-sync after an
 upstream change. The monorepo itself is not modified by this folder.
 
@@ -157,6 +165,10 @@ ignores the xcframework, so it has to be committed with `git add -f`.
   styling will differ from desktop clients.
 - **Editing a template's structure forces a full sync** (fields or templates
   added/removed/reordered). The editor warns before saving.
+- **Deleting a note type deletes its notes and cards** and forces a full sync;
+  the confirmation states how many notes are affected.
+- **Renaming or deleting a field rewrites template references** on the client so
+  the draft stays valid before the engine's own save-time fixup.
 - **Deck-option values outside the engine's bounds are silently reset to the
   default** rather than rejected; the form clamps them.
 - **FSRS optimization cannot be interrupted** — the engine has no abort RPC, so

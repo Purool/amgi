@@ -17,7 +17,7 @@
 注意 `AmgiCardWeb` 名字里有 Web，但**不含 WebKit**：它是卡面 HTML 重写、资源路径
 解析和原生文本降级。真正的 `WKWebView` 在 `../Sources/Support/`。
 
-## 与上游的差异（共 5 处）
+## 与上游的差异（共 6 处）
 
 1. **`AnkiBackend/AnkiBackendDependency.swift` 被删除。** 该文件只负责
    `@DependencyClient` 注入，而 `swift-dependencies` 从 1.17 起要求 iOS 15。
@@ -33,6 +33,13 @@
    `../Tuist/ProjectDescriptionHelpers/LiteModule.swift`）。副本里大量文件使用
    Foundation 成员但没有逐文件 `import Foundation`，开启它就要改几十个文件，
    同步也就失去意义。这是诊断级开关，无语义影响。
+6. **`AnkiProtoBridge` 追加了两组 append-only 工厂**（P1 笔记类型 CRUD 需要）：
+   `ServiceCatalog.swift` 的 `NotetypesMethod.addNotetype = 0` /
+   `getNotetypeNamesAndCounts = 9`，以及 `Requests/NotetypeRequests.swift` 的
+   `Request<NotetypeID>.addNotetype(_:)`、`Request<[NotetypeUseCount]>.notetypeNamesAndCounts`
+   与 `public struct NotetypeUseCount`。Rust 侧 RPC 早已存在（按 proto 方法序分发），
+   所以**不需要重编 `Frameworks/`**；主仓 `../Sources/AnkiProtoBridge` 没有对应工厂，
+   这属于 Lite 自己的补丁，rsync 后必须重打。
 
 任何一处改动都要在 `Engine/README.md` 的说明里同步更新，否则下一次 rsync 会静默
 覆盖，而 `verify.sh` 会以 `Synchronization` / `path(percentEncoded:)` /

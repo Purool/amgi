@@ -96,6 +96,12 @@ typecheck 一次。
   = true`，否则下滑手势会绕过 Discard 确认。
 - **模板/笔记的 dirty 拦截**复用同一套「Discard / Cancel」alert；不要在 `viewWillDisappear`
   里静默丢弃。
+- **字段管理（`NotetypeFieldsViewController`）在 draft 副本上工作**：Done 才把
+  `NotetypeDraft` 交回模板编辑器（`replaceDraft` 保留原 baseline）；字段改名/删除
+  由 `NotetypeCatalog` 同步改写模板引用，不要求用户手动去改模板。
+- **新建笔记（`AddNoteViewController`）从 Browse 导航栏「+」模态进入**：选
+  notetype/deck、复用 `NoteFieldView` 编辑字段、首字段为空时 Add 置灰（E15）；
+  加完只刷新列表，不定位新笔记（E17）。
 
 ## 卡片渲染
 

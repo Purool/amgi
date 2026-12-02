@@ -22,7 +22,7 @@ iOS 14 / UIKit 独立版：**卡组 → 复习 → 浏览**，加上 **卡片模
 | Phase 1 | 服务层、设计系统、`CardWebView`、shell | 完成 |
 | Phase 2 | Decks / Review / Browse | 完成 |
 | Phase 3 | Onboarding / Settings（AnkiWeb 登录、同步、`.apkg` 导入）/ 收尾 | 完成 |
-| Phase 4 | 卡片模板、卡片文字、牌组选项、FSRS 优化 | **P0 已落地**（P1 字段管理/新建笔记未做）：`AMGI_LITE_PHASE4_PLAN.md` |
+| Phase 4 | 卡片模板、卡片文字、牌组选项、FSRS 优化，含 P1（字段管理、新建笔记、笔记类型 CRUD） | **已落地（P0 + P1）**：`AMGI_LITE_PHASE4_PLAN.md` |
 | Phase 5 | 测试补齐、真机回归、AppIcon、TestFlight | 未开始 |
 
 当前代码：`Features/Decks`（diffable 卡组列表 + 计数徽章 + 长按 Deck Options）、
@@ -30,14 +30,15 @@ iOS 14 / UIKit 独立版：**卡组 → 复习 → 浏览**，加上 **卡片模
 笔记列表/详情 + 模态编辑入口）、`Features/Settings`（AnkiWeb 登录/同步、`.apkg` 导入、
 Note Types 入口、关于）、`Features/Onboarding`（创建 collection / 导入 / 登录，可跳过）、
 `Features/DeckOptions`（预设 CRUD、每日上限/新卡/遗忘/埋藏/顺序/高级、FSRS 段与权重屏）、
-`Features/Templates`（笔记类型列表、模板编辑器、预览、校验）、
-`Features/NoteEditor`（字段/标签编辑、删除、未保存预览）。同步在
+`Features/Templates`（笔记类型列表 + 新建/复制/删除、模板编辑器、字段管理与字段
+选项、预览、校验）、`Features/NoteEditor`（字段/标签编辑、删除、未保存预览、新建
+笔记）。同步在
 `Sources/Services/LiveSyncService.swift`（Keychain 存凭据，`SyncServicing` 为此新增
-`fullSync` / `mediaSyncStatus` / `cancel` 等成员）。测试 56 个用例
-（引擎冒烟 1 + 服务 7 + 同步 5 + Phase 4 引擎级 14 + 纯逻辑 29）。
+`fullSync` / `mediaSyncStatus` / `cancel` 等成员）。测试 71 个用例
+（引擎冒烟 1 + 服务 7 + 同步 5 + Phase 4 引擎级 17 + 纯逻辑 41）。
 
-Phase 4 的 P1（字段管理、新建笔记、新建/复制笔记类型、复习屏菜单）没有做：
-界面未暴露入口，引擎侧也已验证可支撑，按 `AMGI_LITE_PHASE4_PLAN.md` §10 排到下一轮。
+Phase 4 的 P1 已落地：笔记类型新建/复制/删除、字段管理（含字体/字号/sticky/RTL
+选项）、新建笔记。复习屏「…」菜单（Deck Options / Edit Template）仍是下一轮。
 
 ## 目录
 
@@ -54,8 +55,8 @@ Phase 4 的 P1（字段管理、新建笔记、新建/复制笔记类型、复�
 | `Sources/Support/` | `CardWebView`、scheme handler、alert、进度卡、错误文案 |
 | `Sources/Features/` | 每个 screen 一个子目录 |
 | `Sources/Features/DeckOptions/` | 牌组选项 + 预设 + FSRS 权重 |
-| `Sources/Features/Templates/` | 笔记类型列表 + 模板编辑器 + 预览 |
-| `Sources/Features/NoteEditor/` | 笔记字段/标签编辑 + 删除 + 未保存预览 |
+| `Sources/Features/Templates/` | 笔记类型列表 + 新建/复制/删除 + 模板编辑器 + 字段管理 + 预览 |
+| `Sources/Features/NoteEditor/` | 笔记字段/标签编辑 + 删除 + 未保存预览 + 新建笔记 |
 | `Tests/AmgiLiteTests/` | 真引擎单测，见 `Tests/AGENTS.md` |
 | `scripts/verify.sh` | 唯一验收命令 |
 | `scripts/build-engine.sh` | 重编 `Frameworks/`（仅 monorepo 内可执行） |
@@ -159,6 +160,15 @@ cd AmgiLite
 - **笔记字段数必须等于 notetype 字段数**：少一个 `updateNote` 就报错。
 - **全空笔记能存进去但不生成卡**：保存前必须校验首字段非空。
 - **筛选卡组没有牌组选项**（`deck.normal()` 会报错），入口处按 `DeckRow.isFiltered` 拦掉。
+- **笔记类型重名时引擎自动加 `+`**（`ensure_notetype_name_unique`），不报错：
+  `NotetypeCatalog.uniqueName` 先做 `Name 2` 去重，别让用户看到 `Basic+`。
+- **删除笔记类型会删掉它的全部笔记与卡片，并触发 full sync**：确认框必须写清
+  笔记数；只剩一个笔记类型时禁止删除。
+- **字段改名/删除要同步改写模板引用**：引擎保存时也会做，但客户端草稿必须自己
+  先改，否则保存前的模板校验会挡住一个本该合法的草稿。
+- **`addNotetype` / `notetypeNamesAndCounts` 是 `Engine/` 副本的 append-only 补丁**：
+  Rust RPC 已存在（不用重编 `Frameworks/`），但 rsync 上游后会丢，需按
+  `Engine/AGENTS.md` 第 6 条重打。
 - **沙箱里的编译限制**见上文「构建与验收」。
 
 ## 文档索引

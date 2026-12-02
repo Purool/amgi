@@ -92,6 +92,69 @@ final class Phase4ServiceTests: XCTestCase {
         XCTAssertFalse(rendered.frontHTML.isEmpty)
     }
 
+    func testAddNotetypeAppendsAndReturnsNewId() async throws {
+        let sourceID = try await collection.basicNotetypeID()
+        let source = try await collection.services.notetypes.notetype(id: sourceID)
+        let copy = NotetypeCatalog.copy(of: source, named: "Phase 4 Copy")
+
+        let newID = try await collection.services.notetypes.add(copy)
+
+        XCTAssertNotEqual(newID, sourceID, "the engine assigns a fresh id")
+        let reread = try await collection.services.notetypes.notetype(id: newID)
+        XCTAssertEqual(reread.name, "Phase 4 Copy")
+        XCTAssertEqual(reread.fields.map(\.name), source.fields.map(\.name))
+        XCTAssertEqual(reread.templates.count, source.templates.count)
+        // Ordinals come back from the engine in array order (E1).
+        XCTAssertEqual(reread.fields.map(\.ord), Array(0..<reread.fields.count).map { $0 })
+
+        let usage = try await collection.services.notetypes.usage()
+        XCTAssertTrue(usage.contains { $0.id == newID && $0.name == "Phase 4 Copy" && $0.noteCount == 0 })
+    }
+
+    func testDuplicateNotetypeNameIsAutoRenamedByEngine() async throws {
+        let sourceID = try await collection.basicNotetypeID()
+        let source = try await collection.services.notetypes.notetype(id: sourceID)
+        let copy = NotetypeCatalog.copy(of: source, named: source.name)
+
+        // The engine suffixes "+" instead of rejecting, which is why the UI
+        // uniquifies first and never relies on this fallback for naming.
+        let newID = try await collection.services.notetypes.add(copy)
+        let reread = try await collection.services.notetypes.notetype(id: newID)
+        XCTAssertEqual(reread.name, source.name + "+")
+    }
+
+    func testRemoveNotetypeDeletesItsNotes() async throws {
+        let sourceID = try await collection.basicNotetypeID()
+        let source = try await collection.services.notetypes.notetype(id: sourceID)
+        let newID = try await collection.services.notetypes.add(
+            NotetypeCatalog.copy(of: source, named: "Disposable")
+        )
+        let deckID = try await collection.defaultDeckID()
+
+        var template = try await collection.services.noteEditing.newNoteTemplate(
+            notetypeID: newID
+        )
+        template.fields[0] = "notetype removal probe"
+        try await collection.services.noteEditing.addNote(template, to: deckID)
+
+        let before = try await collection.services.notetypes.usage()
+        XCTAssertEqual(
+            before.first(where: { $0.id == newID })?.noteCount,
+            1,
+            "usage counts the notes that use the notetype"
+        )
+
+        try await collection.services.notetypes.remove(id: newID)
+
+        let after = try await collection.services.notetypes.usage()
+        XCTAssertFalse(after.contains { $0.id == newID })
+        let found = try await collection.services.browse.searchNotes(
+            query: "notetype removal probe",
+            limit: 10
+        )
+        XCTAssertTrue(found.isEmpty, "removing the notetype removes its notes")
+    }
+
     // MARK: - Deck options
 
     func testDeckOptionsContextShape() async throws {

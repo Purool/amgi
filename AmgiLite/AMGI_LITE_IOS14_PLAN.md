@@ -18,7 +18,7 @@ UI 全部用 UIKit 在 iOS 14 方言下重写。
 | Phase 1 | 服务层、设计系统、`CardWebView`、shell | 已落地 |
 | Phase 2 | Decks / Review / Browse | 已落地 |
 | Phase 3 | Onboarding / Settings（AnkiWeb 登录、同步、`.apkg` 导入）/ 收尾 | 已落地 |
-| **Phase 4** | **卡片模板编辑、卡片文字编辑、牌组选项、FSRS 优化** | **P0 已落地**；P1 见 §5.2 与 `AMGI_LITE_PHASE4_PLAN.md` |
+| **Phase 4** | **卡片模板编辑、卡片文字编辑、牌组选项、FSRS 优化，含 P1（字段管理、新建笔记、笔记类型 CRUD）** | **已落地（P0 + P1）** |
 | Phase 5 | 测试补齐、真机回归、AppIcon、TestFlight | 未开始 |
 
 当前代码：`Features/Decks`（diffable 卡组列表 + 计数徽章 + Deck Options 长按菜单）、
@@ -26,9 +26,10 @@ UI 全部用 UIKit 在 iOS 14 方言下重写。
 笔记列表/详情 + 模态编辑）、`Features/Settings`（AnkiWeb 登录/同步、`.apkg` 导入、
 Note Types、关于）、`Features/Onboarding`（创建 collection / 导入 / 登录，可跳过）、
 `Features/DeckOptions`（预设、限制、顺序、高级、FSRS 与权重屏）、
-`Features/Templates`（笔记类型列表、模板编辑器、预览、校验）、
-`Features/NoteEditor`（字段/标签、删除、未保存预览）。测试 56 个用例
-（引擎冒烟 1 + 服务 7 + 同步 5 + Phase 4 引擎级 14 + 纯逻辑 29）。
+`Features/Templates`（笔记类型列表 + 新建/复制/删除、模板编辑器、字段管理与
+字段选项、预览、校验）、`Features/NoteEditor`（字段/标签、删除、未保存预览、
+新建笔记）。测试 71 个用例
+（引擎冒烟 1 + 服务 7 + 同步 5 + Phase 4 引擎级 17 + 纯逻辑 41）。
 
 验收命令只有一个：
 
@@ -45,7 +46,10 @@ cd AmgiLite && ./scripts/verify.sh --test
 - 复习：取卡 → 正面 → 显示答案 → Again/Hard/Good/Easy → 下一张；撤销；结束态
 - 浏览：搜索 + 笔记列表/详情
 - **卡片文字编辑**：编辑笔记字段与标签、删除笔记、未保存预览（Phase 4）
+- **新建笔记**：选笔记类型与牌组、填字段与标签、首字段校验（Phase 4 P1）
 - **卡片模板编辑**：笔记类型列表、模板（正面/背面/样式）、字段插入、预览、校验（Phase 4）
+- **字段管理**：字段增删改排序 + 字段显示选项（字体/字号/sticky/RTL）（Phase 4 P1）
+- **笔记类型管理**：新建（Basic/Cloze 副本）、复制、删除（带笔记数影响确认）（Phase 4 P1）
 - **牌组选项**：预设切换/新建/重命名/删除、每日上限、新卡/遗忘/埋藏/顺序/高级（Phase 4）
 - **FSRS 参数优化**：单预设优化、全部预设优化、权重与期望保留率（Phase 4）
 - 设置：collection 信息、同步、导入、关于
@@ -58,7 +62,6 @@ cd AmgiLite && ./scripts/verify.sh --test
 - 小组件、Apple Watch、Live Activity、App Intents
 - iPad / 横屏专门布局
 - 图像遮挡编辑器、`ChangeNotetype`、恢复原生模板
-- 笔记类型的新建/复制/删除、字段管理、新建笔记（Phase 4 的 P1，默认不进本轮）
 - FSRS 模拟器、最优保留率扫描、`fsrsReschedule`
 - 笔记里的媒体插入（桥接没有 `storeMediaFile`；只能编辑已有文本）
 
@@ -86,7 +89,8 @@ Lite 用**引擎切片**：相同的源码文件，在新的 Tuist 工程里用�
 
 ### 2.2 引擎副本与 iOS 14 补丁
 
-`Engine/` 是 `../Sources/` 的副本。与上游的差异只有 4 处，其余模块逐字节一致：
+`Engine/` 是 `../Sources/` 的副本。与上游的差异是 4 处 iOS 14 兼容补丁 +
+1 处 Lite 专用的桥接补丁（P1 的笔记类型 CRUD 需要），其余模块逐字节一致：
 
 | 位置 | 差异 | 原因 |
 |---|---|---|
@@ -94,8 +98,10 @@ Lite 用**引擎切片**：相同的源码文件，在新的 Tuist 工程里用�
 | `Engine/AnkiBackend/AnkiBackendDependency.swift` | 删除 | `@DependencyClient` 依赖 `swift-dependencies`（1.17 起 iOS 15） |
 | `Engine/AmgiCardWeb/NativeCardContent.swift` | 删除 | 基于 `AttributedString`（iOS 15） |
 | `Engine/AmgiCardWeb/CardAssetPath.swift` | `url.path(percentEncoded: true)` → `url.path` | 前者是 iOS 16 |
+| `Engine/AnkiProtoBridge/ServiceCatalog.swift` + `Requests/NotetypeRequests.swift` | 追加 `addNotetype` / `notetypeNamesAndCounts` 工厂与 `NotetypeUseCount` | 主仓没有笔记类型 CRUD 需求；Rust 侧 RPC 已存在，**不需要重编 xcframework** |
 
-`AnkiKit` / `AnkiProto` / `AnkiProtoBridge` / `AnkiSync` 与主仓**相同**。
+`AnkiKit` / `AnkiProto` / `AnkiSync` 与主仓**相同**；`AnkiProtoBridge` 只多上面那组
+append-only 工厂（主仓对应文件没有任何改动）。
 **主仓没有被 Lite 改动**——补丁只存在于副本里。
 
 同步流程与补丁重打步骤见 `Engine/AGENTS.md`；`Engine/README.md` 记录同一份差异清单。
@@ -216,16 +222,17 @@ AmgiLite/
 | M4.2 `templates` | 笔记类型列表 + 模板编辑器 + 预览 + 校验 + 字段插入 | M4.0 | 6 |
 | M4.3 `note-editor` | 编辑笔记字段/标签、删除、预览（新建笔记为 P1，+2 天） | M4.0 | 3.5 |
 | M4.4 `integration` | `Router` / `Composition` / 卡组上下文菜单 / Settings「Note Types」/ 浏览与详情入口 | M4.1–M4.3 | 2.5 |
+| M4.6 `p1` | 笔记类型新建/复制/删除、字段管理（含字段选项）、新建笔记 | M4.4 | 3 |
 | M4.5 `polish` | 错误文案、动态字体/深色/VoiceOver、真机回归、文档 | M4.4 | 4 |
 
 引擎侧**不需要任何改动**——所需的 13 个 RPC 在 `Engine/AnkiProtoBridge` 里都已有 `public`
 工厂。字段/模板/笔记/牌组选项的语义陷阱、契约、界面与测试细节见
 **`AMGI_LITE_PHASE4_PLAN.md`**（本阶段的唯一实施依据）。
 
-**as-built（2026-11）**：M4.0a–M4.4 的 P0 全部落地，M4.0b 的调试画廊与
-M4.1/4.2/4.3 的 P1 项（字段管理、新建笔记、新建/复制笔记类型、复习屏菜单）没有做。
-`./scripts/verify.sh --test` 在 iPhone 17 模拟器上 56/56 通过；部署目标仍是 14.0。
-实施偏差见 `AMGI_LITE_PHASE4_PLAN.md` §10。
+**as-built（2026-12）**：M4.0a–M4.4 的 P0 与 M4.6 的 P1（字段管理、新建笔记、
+新建/复制/删除笔记类型）全部落地；只有 M4.0b 的调试画廊与复习屏菜单没有做。
+`./scripts/verify.sh --test` 在 iPhone 17 模拟器上 71/71 通过；部署目标仍是 14.0。
+实施偏差与唯一一处引擎副本补丁见 `AMGI_LITE_PHASE4_PLAN.md` §10。
 
 ### 5.3 Phase 5 —— 交付（串行，~1 周）
 
@@ -294,7 +301,7 @@ shard run  -p "$(cat prompts/phase4.txt)" --agents 2 --max-cost 30
 | Phase 1 + 1.5 | 2 周 | 1.5 周 |
 | Phase 2 + 2.5 | 2.5 周 | 2 周 |
 | Phase 3 | 2 周 | 1.5 周 |
-| Phase 4 | P0 已落地（P1 顺延） | — |
+| Phase 4 | 已落地（P0 + P1） | — |
 | Phase 5 | 1 周 | 1 周 |
 | **合计** | **~14.5 周** | **~11 周（含 buffer 12 周）** |
 
@@ -314,7 +321,8 @@ Phase 4 是三个相对独立的屏幕，是继 Phase 2 之后第二个真正的
 | `CardAssetScheme` 的 media/assets/card 三 host | 实际 `media` + `assets`（MathJax）两个 host；`card` 只作 base URL（返回 204） |
 | Phase 1 之后 Docs 里写"计划在 `Documentation/`" | 计划与文档全部收进 `AmgiLite/`（本文件、Phase 4 文档、AGENTS、README） |
 | Phase 4 = 交付 | Phase 4 = 功能（本文件 §5.2），交付顺延为 Phase 5 |
-| Phase 4 的 P1 与本轮一起做 | 先交付 P0；P1 无 UI 入口，引擎能力已由测试覆盖 |
+| Phase 4 的 P1 与本轮一起做 | 先交付 P0，P1 随后补齐（笔记类型 CRUD、字段管理、新建笔记） |
+| P1 的 `AddNotetype` 需要改上层 `../Sources/AnkiProtoBridge` | 改为在 `Engine/` 副本里追加 append-only 工厂：Rust 侧已有该 RPC，`AmgiLite/` 保持自包含，上层目录未被改动 |
 
 ## 10. 文档索引
 

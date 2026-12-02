@@ -131,6 +131,18 @@ final class TemplateEditorViewModel {
         draft?.hasStructuralChange ?? false
     }
 
+    var currentDraft: NotetypeDraft? { draft }
+
+    /// Applies edits handed back by the field manager while keeping the
+    /// original save baseline, so dirty/structural tracking stays correct.
+    func replaceDraft(_ replacement: NotetypeDraft) {
+        guard let baseline = draft?.baseline else {
+            draft = replacement
+            return
+        }
+        draft = NotetypeDraft(baseline: baseline, notetype: replacement.notetype)
+    }
+
     // MARK: - Preview
 
     func makePreview(templateIndex: Int) async throws -> (rendered: RenderedCard, note: String?) {

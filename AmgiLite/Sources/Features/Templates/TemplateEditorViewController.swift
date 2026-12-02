@@ -177,7 +177,15 @@ final class TemplateEditorViewController: UIViewController {
             action: #selector(saveTapped)
         )
         save.isEnabled = false
-        navigationItem.rightBarButtonItem = save
+        let fields = UIBarButtonItem(
+            title: "Fields",
+            style: .plain,
+            target: self,
+            action: #selector(fieldsTapped)
+        )
+        fields.accessibilityLabel = "Manage fields"
+        // Right-to-left order: Save, then Fields to its left.
+        navigationItem.rightBarButtonItems = [save, fields]
         saveItem = save
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .cancel,
@@ -389,6 +397,17 @@ final class TemplateEditorViewController: UIViewController {
             templateSelector.setTitle(name, forSegmentAt: templateIndex)
         }
         refreshStatus()
+    }
+
+    @objc private func fieldsTapped() {
+        commitEditorText()
+        guard let draft = viewModel.currentDraft else { return }
+        let fields = NotetypeFieldsViewController(draft: draft) { [weak self] edited in
+            guard let self else { return }
+            self.viewModel.replaceDraft(edited)
+            self.renderLoadedState()
+        }
+        present(UINavigationController(rootViewController: fields), animated: true)
     }
 
     @objc private func cancelTapped() {

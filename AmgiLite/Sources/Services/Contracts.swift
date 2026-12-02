@@ -207,10 +207,31 @@ public protocol DeckOptionsServicing: Sendable {
     func optimizeAllPresets(deckID: DeckID, current: DeckConfig) async throws
 }
 
+/// One notetype row in the note-type list: display name plus how many notes
+/// use it. `noteCount` is what a delete confirmation states as the impact.
+public struct NotetypeUsage: Sendable, Equatable, Identifiable {
+    public let id: NotetypeID
+    public let name: String
+    public let noteCount: Int
+
+    public init(id: NotetypeID, name: String, noteCount: Int) {
+        self.id = id
+        self.name = name
+        self.noteCount = noteCount
+    }
+}
+
 public protocol NotetypeServicing: Sendable {
     func names() async throws -> [NotetypeNameId]
+    /// Names with note counts, for the note-type list.
+    func usage() async throws -> [NotetypeUsage]
     func notetype(id: NotetypeID) async throws -> Notetype
+    /// Creates a notetype from a copy whose `id` is 0 and returns the id the
+    /// engine assigned. The engine assigns ordinals; re-read before editing
+    /// templates by ordinal (E1/E3).
+    func add(_ notetype: Notetype) async throws -> NotetypeID
     func save(_ notetype: Notetype) async throws
+    /// Deletes the notetype and every note/card based on it.
     func remove(id: NotetypeID) async throws
     /// Renders an unsaved template against the saved notetype's fields/CSS.
     /// `cardOrd` decides which template ordinal the engine sees.
