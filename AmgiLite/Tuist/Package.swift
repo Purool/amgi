@@ -11,5 +11,10 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.28.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.0.0"),
+        // Debug-only UI inspector (Lookin desktop app, GPL-3.0). The package
+        // target defines SHOULD_COMPILE_LOOKIN_SERVER only for .debug builds,
+        // so a Release build compiles the server down to nothing. It is linked
+        // to the app target only; engine targets never see it.
+        .package(url: "https://github.com/QMUI/LookinServer.git", from: "1.2.8"),
     ]
 )

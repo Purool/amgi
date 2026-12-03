@@ -103,7 +103,10 @@ cd AmgiLite
 
 1. **只改 `AmgiLite/` 内的文件。** 上层目录（`../Sources`、`../Documentation`、
    `../anki-upstream` …）一律只读：不修改、不新增、不删除。计划与文档也只写在本目录。
-2. **依赖白名单：SwiftProtobuf + swift-log，仅此而已。** 不要引入
+2. **依赖白名单：SwiftProtobuf + swift-log + LookinServer（仅 Debug、仅 app target），
+   仅此而已。** `LookinServer` 靠 SPM 的 `SHOULD_COMPILE_LOOKIN_SERVER` 只在 Debug 编译，
+   Release 是空壳；它同时也**是 `Project.swift` 里那个 `-ObjC` 存在的唯一理由**，两者
+   必须一起改。不要引入
    `swift-dependencies`（1.17 起要求 iOS 15）、`swift-sharing`、`swift-navigation`、
    `swift-case-paths`、`swift-perception`、`hoshidicts`、`EPUBKit`、`ZipArchive`。
    服务层用显式注入，不要用 `@DependencyClient`。
@@ -171,6 +174,11 @@ cd AmgiLite
 - **`addNotetype` / `notetypeNamesAndCounts` 是 `Engine/` 副本的 append-only 补丁**：
   Rust RPC 已存在（不用重编 `Frameworks/`），但 rsync 上游后会丢，需按
   `Engine/AGENTS.md` 第 6 条重打。
+- **LookinServer 是静态库，Debug 的 `-ObjC` 不能删**：它没有任何被引用的符号，没有
+  `-ObjC` 链接器会把整个归档连同 `+load` 一起丢掉——构建成功、App 正常运行、Lookin
+  就是连不上，没有任何报错。Debug 下 `AmgiLite.debug.dylib` 里应能看到 `LKS_` 符号，
+  App 启动后本机应有进程监听 `127.0.0.1:47164`。Release 配置不定义
+  `SHOULD_COMPILE_LOOKIN_SERVER`，整包编成空。
 - **沙箱里的编译限制**见上文「构建与验收」。
 
 ## 文档索引

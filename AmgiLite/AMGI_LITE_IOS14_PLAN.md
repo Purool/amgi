@@ -112,7 +112,7 @@ append-only 工厂（主仓对应文件没有任何改动）。
 ### 2.3 第三方依赖
 
 **只有 SwiftProtobuf 和 swift-log**（`Tuist/Package.swift`：`swift-protobuf` 1.28+、
-`swift-log` 1.0+）。这是刻意的：
+`swift-log` 1.0+），外加一个只用于调试的 `LookinServer`。这是刻意的：
 
 | 包 | 版本门槛 | 为什么不在 Lite 里 |
 |---|---|---|
@@ -122,6 +122,17 @@ append-only 工厂（主仓对应文件没有任何改动）。
 | `EPUBKit` / `ZipArchive` | iOS 17 / 15.5 | 只服务阅读器；`.apkg` 的 zip 解析在 Rust 里 |
 
 `Sources/AnkiServices`、`Sources/AnkiClients` 只作参考，不编译。
+
+`LookinServer`（`QMUI/LookinServer`，1.2.8+，GPL-3.0）只挂 app target，用来在 Lookin
+macOS 端看视图层级。两处机制保证它不会进包：
+
+| 机制 | 位置 | 作用 |
+|---|---|---|
+| `SHOULD_COMPILE_LOOKIN_SERVER` 只在 `debug` 配置定义 | 上游 `Package.swift` | Release 把整个服务端编成空壳 |
+| app target 的 Debug `OTHER_LDFLAGS` 加 `-ObjC` | `Project.swift` | LookinServer 是静态归档且无任何被引用符号，不加 `-ObjC` 链接器会连 `+load` 一起丢掉；**没有任何报错**，只是 Lookin 连不上 |
+
+验收：Debug 的 `AmgiLite.debug.dylib` 里能查到 `LKS_` 符号；App 跑起来后本机有进程监听
+`127.0.0.1:47164`（模拟器依次试 47164–47169）。
 
 ### 2.4 Rust 二进制
 

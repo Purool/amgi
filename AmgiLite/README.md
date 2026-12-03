@@ -124,8 +124,9 @@ Neither affects a normal terminal or CI.
 
 ## Dependency policy
 
-Only SwiftProtobuf and swift-log. Everything else the main app uses is either
-iOS 15+ or pointless for a deck/review/edit app:
+SwiftProtobuf, swift-log, and LookinServer (debug-only, app target only).
+Everything else the main app uses is either iOS 15+ or pointless for a
+deck/review/edit app:
 
 | Package | Floor | Why it is absent |
 |---|---|---|
@@ -134,6 +135,19 @@ iOS 15+ or pointless for a deck/review/edit app:
 | `swift-perception` | iOS 15 | Observation backport, not needed (no `@Observable`) |
 | `hoshidicts` | iOS 18 | Reader/dictionary only |
 | `EPUBKit` / `ZipArchive` | iOS 17 / 15.5 | Reader only; `.apkg` zip parsing happens in Rust |
+
+### LookinServer (Debug only)
+
+`Project.swift` links [`LookinServer`](https://github.com/QMUI/LookinServer) to the
+app target so the Lookin macOS app can walk the live view hierarchy. Two details
+make it safe:
+
+- The package's SPM target defines `SHOULD_COMPILE_LOOKIN_SERVER` only for the
+  `debug` configuration, so a Release build compiles the server to nothing.
+- LookinServer is a **static** archive and nothing references it at compile
+  time, so the app target carries `-ObjC` in its Debug `OTHER_LDFLAGS`. Drop it
+  and the build still succeeds, the app still runs, and Lookin silently never
+  connects. It is Debug-only on purpose; Release links without it.
 
 ## Engine
 

@@ -1,6 +1,15 @@
 {
-  "originHash" : "5554a7381301fd8437d54c21c886b0881725b620d592ea1ff1c01f7ead736746",
+  "originHash" : "6188dea330a8accb87aa32a341a3b44390e56d5c0d56ede3df5c7d8755af6df9",
   "pins" : [
+    {
+      "identity" : "lookinserver",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/QMUI/LookinServer",
+      "state" : {
+        "revision" : "e553d1b689d147817dc54ad5c28fcff71e860101",
+        "version" : "1.2.8"
+      }
+    },
     {
       "identity" : "swift-log",
       "kind" : "remoteSourceControl",

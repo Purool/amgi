@@ -24,11 +24,23 @@ let project = Project(
                 .target(name: "AnkiProtoBridge"),
                 .target(name: "AnkiSync"),
                 .target(name: "AmgiCardWeb"),
+                // Debug-only view-hierarchy inspector (Lookin). Compiles to
+                // nothing in Release — see Tuist/Package.swift.
+                .external(name: "LookinServer"),
             ],
-            settings: .settings(base: [
-                "ASSETCATALOG_COMPILER_APPICON_NAME": "",
-                "GENERATE_INFOPLIST_FILE": "NO",
-            ])
+            settings: .settings(
+                base: [
+                    "ASSETCATALOG_COMPILER_APPICON_NAME": "",
+                    "GENERATE_INFOPLIST_FILE": "NO",
+                ],
+                debug: [
+                    // LookinServer is a static archive that nothing references at
+                    // compile time; without -ObjC the linker dead-strips its
+                    // +load hooks and Lookin sees no app. Debug-only, so a
+                    // Release link stays free of it.
+                    "OTHER_LDFLAGS": .array(["$(inherited)", "-ObjC"]),
+                ]
+            )
         ),
 
         // MARK: Engine (copies of Sources/…, see Engine/README.md)
