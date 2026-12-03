@@ -166,6 +166,8 @@ cd AmgiLite
   笔记数；只剩一个笔记类型时禁止删除。
 - **字段改名/删除要同步改写模板引用**：引擎保存时也会做，但客户端草稿必须自己
   先改，否则保存前的模板校验会挡住一个本该合法的草稿。
+- **diffable 快照不会因为内容变化重配 cell**：字段改名或改字段选项后 item identity
+  不变，必须 `snapshot.reloadItems`，否则列表还显示旧文案（模拟器走查踩过）。
 - **`addNotetype` / `notetypeNamesAndCounts` 是 `Engine/` 副本的 append-only 补丁**：
   Rust RPC 已存在（不用重编 `Frameworks/`），但 rsync 上游后会丢，需按
   `Engine/AGENTS.md` 第 6 条重打。

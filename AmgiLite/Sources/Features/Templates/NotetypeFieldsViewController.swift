@@ -175,7 +175,10 @@ final class NotetypeFieldsViewController: UIViewController {
 
     // MARK: - Snapshot
 
-    private func applySnapshot(animated: Bool) {
+    /// `reloading` forces the visible rows to re-read the draft. Diffable
+    /// snapshots treat an item identifier as unchanged, so a rename or a
+    /// field-option edit would otherwise leave the old text on screen.
+    private func applySnapshot(animated: Bool, reloading: Bool = false) {
         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
         snapshot.appendSections([.fields, .footnote])
         snapshot.appendItems(
@@ -183,6 +186,9 @@ final class NotetypeFieldsViewController: UIViewController {
             toSection: .fields
         )
         snapshot.appendItems([.footnote], toSection: .footnote)
+        if reloading {
+            snapshot.reloadItems(snapshot.itemIdentifiers)
+        }
         dataSource.apply(snapshot, animatingDifferences: animated)
     }
 
@@ -226,12 +232,20 @@ final class NotetypeFieldsViewController: UIViewController {
         ) { [weak self] name in
             guard let self else { return }
             self.draft.renameField(at: index, to: name)
-            self.applySnapshot(animated: true)
+            self.applySnapshot(animated: true, reloading: true)
         }
     }
 
     private func deleteField(at index: Int) {
         guard draft.notetype.fields.indices.contains(index) else { return }
+        guard draft.notetype.fields.count > 1 else {
+            Alerts.present(
+                "A note type needs at least one field, so the last one can't be deleted.",
+                title: "Can't delete field",
+                on: self
+            )
+            return
+        }
         let name = draft.notetype.fields[index].name
         let alert = UIAlertController(
             title: "Delete field “\(name)”?",
@@ -317,7 +331,7 @@ final class NotetypeFieldsViewController: UIViewController {
             [weak self] edited in
             guard let self else { return }
             self.draft.updateField(at: index) { $0 = edited }
-            self.applySnapshot(animated: false)
+            self.applySnapshot(animated: false, reloading: true)
         }
         navigationController?.pushViewController(options, animated: true)
     }

@@ -808,6 +808,7 @@ shard 约束（写进 prompt，与现有约定一致）：
 | 模板/笔记预览两个屏 | 共用 `CardPreviewViewController` | 除标题和提示文案外完全一致，避免两份 WebView 生命周期代码 |
 | 复习屏菜单（Deck Options / Edit Template） | 未做 | 用户本轮要求的三项是笔记类型 CRUD、字段管理、新建笔记；复习屏菜单仍留在下一轮 |
 | P1 的 `AddNotetype` 按 §2.3 要改上层目录 | 改为 `Engine/AnkiProtoBridge` append-only 补丁 | 保持 `AmgiLite/` 自包含；Rust RPC 已存在，无需重编 xcframework |
+| 字段列表用 diffable 快照刷新即可 | 改名/字段选项保存后要 `snapshot.reloadItems` | item identity 没变时 diffable 不会重配 cell，模拟器走查发现行文案不刷新 |
 | 真机回归（§6.3） | 未做 | 本轮验收按用户指定改用 iPhone 17 模拟器；iOS 14 运行时仍需 iPhone 6s/7 |
 
 ### 10.2 验证
